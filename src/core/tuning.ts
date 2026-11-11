@@ -14,12 +14,16 @@ export interface Knob<K extends string = string> {
     step: number;
     /** Unit label: "s", "×". / Подпись единиц: «с», «×». */
     unit?: string;
+    /** The label in other languages, by locale code (`{ ru: '…' }`); the plain `label` is the default one. / Подпись на других языках по коду (`{ ru: '…' }`); обычная `label` — основная. */
+    labels?: Record<string, string>;
 }
 
 /** Sliders under a heading. / Ползунки под заголовком. */
 export interface KnobGroup<K extends string = string> {
     title: string;
     knobs: Knob<K>[];
+    /** The title in other languages, by locale code. / Заголовок на других языках по коду. */
+    titles?: Record<string, string>;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { defineComponent, h, onBeforeUnmount, shallowRef, watch, type PropType, type VNode } from 'vue';
-import type { Tuning } from '../../core/tuning.js';
+import type { Knob, Tuning } from '../../core/tuning.js';
 
 /**
  * The "tweak it live" panel for Vue: draws the schema of a `Tuning` (groups of sliders), shows what differs from the defaults,
@@ -16,9 +16,10 @@ export interface TuningPanelLabels {
     reset: string;
     copied: string;
     copyFailed: string;
+    search: string;
 }
 
-const DEFAULT_LABELS: TuningPanelLabels = { copy: 'Copy', reset: 'Reset', copied: 'Copied', copyFailed: 'Clipboard unavailable' };
+const DEFAULT_LABELS: TuningPanelLabels = { copy: 'Copy', reset: 'Reset', copied: 'Copied', copyFailed: 'Clipboard unavailable', search: 'Search…' };
 
 /**
  * A value for the label next to a slider: as many decimals as the step needs, plus the unit.
@@ -64,6 +65,18 @@ const CSS = `
 .tbp-value { color: var(--tbp-text-bright, #fff); font-weight: 500; font-variant-numeric: tabular-nums; }
 .tbp-value--changed { color: var(--tbp-accent, #ffc04a); }
 .tbp-range { display: block; width: 100%; margin: 0; accent-color: var(--tbp-accent, #ffc04a); }
+.tbp-tools { display: flex; gap: var(--tbp-space-2, 8px); }
+.tbp-search {
+    flex: 1;
+    min-width: 0;
+    padding: var(--tbp-space-2, 8px) var(--tbp-space-3, 12px);
+    background: var(--tbp-field, rgb(51 51 51 / 0.2));
+    border: 1px solid var(--tbp-border, rgb(51 51 51 / 0.4));
+    border-radius: var(--tbp-radius-sm, 4px);
+    color: var(--tbp-text-bright, #fff);
+    font: inherit;
+}
+.tbp-lang { flex: none; padding-inline: var(--tbp-space-3, 12px); }
 .tbp-actions { display: flex; gap: var(--tbp-space-2, 8px); }
 .tbp-btn {
     flex: 1;
@@ -91,6 +104,17 @@ function ensureStyles(): void {
     document.head.appendChild(style);
 }
 
+/**
+ * Does a knob match what was typed? Every word must be found in the key, any label or the title of its group (case does not matter).
+ * Подходит ли ручка под набранное? Каждое слово должно найтись в ключе, любой подписи или заголовке группы (регистр не важен).
+ */
+export function knobMatches(knob: Knob, groupTitles: string[], query: string): boolean {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return true;
+    const hay = [knob.key, knob.label, ...Object.values(knob.labels ?? {}), ...groupTitles].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+}
+
 export const TuningPanel = defineComponent({
     name: 'TbpTuningPanel',
     props: {
@@ -101,6 +125,10 @@ export const TuningPanel = defineComponent({
         labels: { type: Object as PropType<Partial<TuningPanelLabels>>, default: () => ({}) },
         /** The name in "copy as code": `export const <name> = { … }`. / Имя в «скопировать как код»: `export const <name> = { … }`. */
         sourceName: { type: String, default: 'tuning' },
+        /** Show a search box above the sliders. / Показать строку поиска над ползунками. */
+        search: { type: Boolean, default: true },
+        /** Locale codes for the language switch, the first being the default (`knob.label`): `['en', 'ru']`. Empty: no switch. / Коды языков для переключателя, первый — основной (`knob.label`): `['en', 'ru']`. Пусто: переключателя нет. */
+        locales: { type: Array as PropType<string[]>, default: () => [] },
     },
     emits: {
         /** After every change and reset made through the panel or anywhere else through the same store. / После каждого изменения и сброса, из панели или откуда угодно через то же хранилище. */
@@ -113,6 +141,28 @@ export const TuningPanel = defineComponent({
         // Значения хранилища это обычный объект, не реактивный: после оповещения хранилища увеличиваем счётчик, чтобы перерисоваться.
         const version = shallowRef(0);
         const copyState = shallowRef<'idle' | 'copied' | 'failed'>('idle');
+        const query = shallowRef('');
+        const localeKey = 'tbp-locale';
+        const readLocale = (): string | null => {
+            try {
+                return localStorage.getItem(localeKey);
+            } catch {
+                return null;
+            }
+        };
+        const locale = shallowRef<string | null>(readLocale());
+        function nextLocale(): void {
+            const list = props.locales;
+            if (list.length < 2) return;
+            const at = Math.max(0, list.indexOf(locale.value ?? list[0] ?? ''));
+            const next = list[(at + 1) % list.length] ?? '';
+            locale.value = next;
+            try {
+                localStorage.setItem(localeKey, next);
+            } catch {
+                /* storage may be unavailable / хранилище может быть недоступно */
+            }
+        }
         let unsubscribe: () => void = () => {};
         let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -150,15 +200,21 @@ export const TuningPanel = defineComponent({
             const labels = { ...DEFAULT_LABELS, ...props.labels };
             const copyLabel = copyState.value === 'copied' ? labels.copied : copyState.value === 'failed' ? labels.copyFailed : labels.copy;
 
-            const groups: VNode[] = tuning.groups.map((group) =>
+            const lang = locale.value && props.locales.includes(locale.value) ? locale.value : (props.locales[0] ?? '');
+            const labelOf = (knob: Knob): string => (lang && knob.labels?.[lang]) || knob.label;
+            const groups: VNode[] = tuning.groups.flatMap((group) => {
+                const titles = [group.title, ...Object.values(group.titles ?? {})];
+                const shown = group.knobs.filter((knob) => knobMatches(knob, titles, query.value));
+                if (shown.length === 0) return [];
+                return [
                 h('section', { class: 'tbp-group', key: group.title }, [
-                    h('div', { class: 'tbp-title' }, group.title),
-                    ...group.knobs.map((knob) => {
+                    h('div', { class: 'tbp-title' }, (lang && group.titles?.[lang]) || group.title),
+                    ...shown.map((knob) => {
                         const value = tuning.values[knob.key] as number;
                         const changed = value !== tuning.defaults[knob.key];
                         return h('label', { class: 'tbp-knob', key: knob.key }, [
                             h('span', { class: 'tbp-head' }, [
-                                h('span', knob.label),
+                                h('span', labelOf(knob)),
                                 h('b', { class: ['tbp-value', { 'tbp-value--changed': changed }] }, formatKnobValue(value, knob.step, knob.unit)),
                             ]),
                             h('input', {
@@ -168,15 +224,31 @@ export const TuningPanel = defineComponent({
                                 max: knob.max,
                                 step: knob.step,
                                 value,
-                                'aria-label': knob.label,
+                                'aria-label': labelOf(knob),
                                 onInput: (event: Event) => tuning.set(knob.key, Number((event.target as HTMLInputElement).value)),
                             }),
                         ]);
                     }),
                 ]),
-            );
+                ];
+            });
 
             return h('div', { class: ['tbp-panel', { 'tbp-panel--floating': props.floating }] }, [
+                props.search || props.locales.length > 1
+                    ? h('div', { class: 'tbp-tools' }, [
+                          props.search
+                              ? h('input', {
+                                    class: 'tbp-search',
+                                    type: 'search',
+                                    placeholder: labels.search,
+                                    value: query.value,
+                                    'aria-label': labels.search,
+                                    onInput: (event: Event) => (query.value = (event.target as HTMLInputElement).value),
+                                })
+                              : null,
+                          props.locales.length > 1 ? h('button', { class: 'tbp-btn tbp-lang', type: 'button', onClick: nextLocale }, lang.toUpperCase()) : null,
+                      ])
+                    : null,
                 h('div', { class: 'tbp-scroll' }, [slots.before?.(), ...groups]),
                 h('div', { class: 'tbp-actions' }, [
                     h('button', { class: 'tbp-btn tbp-btn--primary', type: 'button', onClick: copy }, copyLabel),

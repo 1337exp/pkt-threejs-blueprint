@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, reactive, type App } from 'vue';
 import { createTuning, type KnobGroup, type Tuning } from '../../../src/core/tuning';
-import { TuningPanel, formatKnobValue } from '../../../src/components/vue/tuning-panel';
+import { TuningPanel, formatKnobValue, knobMatches } from '../../../src/components/vue/tuning-panel';
 
 const groups: KnobGroup<'speed' | 'stiffness' | 'glow'>[] = [
     { title: 'General', knobs: [{ key: 'speed', label: 'Time speed', min: 0.1, max: 2, step: 0.05, unit: '×' }] },
@@ -198,5 +198,16 @@ describe('TuningPanel: the store behind it', () => {
         const { app } = mount(tuning);
         app.unmount();
         expect(off).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('knobMatches', () => {
+    const knob = { key: 'ballHalo', label: 'Ball haze', min: 0, max: 1, step: 0.1, labels: { ru: 'Дымка шарика' } };
+    it('finds by key, any label and group title; every word must be found; case does not matter', () => {
+        expect(knobMatches(knob, ['Balls'], '')).toBe(true);
+        expect(knobMatches(knob, ['Balls'], 'HALO')).toBe(true);
+        expect(knobMatches(knob, ['Balls'], 'дымка')).toBe(true);
+        expect(knobMatches(knob, ['Balls'], 'balls haze')).toBe(true);
+        expect(knobMatches(knob, ['Balls'], 'haze ring')).toBe(false);
     });
 });
