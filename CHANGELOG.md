@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- **`shake`**: `TraumaShake`, trauma 0..1 with linear decay in real time and a smooth offset / roll from `trauma²` and summed sines. Pure maths.
+- **`hitstop`**: `hitStop(ticker, { scale, duration, schedule })`, a hit-stop on `Ticker.speed` measured in real time; only the newest of overlapping hits restores, and it restores the previous speed. Returns `{ cancel, done }`.
+- **`squash`**: `squash(ticker, target, options)`, a squash-and-stretch pop on the ticker's own tween; a retrigger on the same target kills the previous squash.
+- **`feel`** (optional): `Feel` / `createFeel` with the three impact tiers (`FEEL_TIERS`) and the accessibility settings `shake`, `flash`, `reduceMotion`.
+- **`vue/tuning-panel`**: a search box and a language switch (`Knob.labels`, `KnobGroup.titles`, the `locales` prop). Committed after 0.1.1, first published here.
+
 ## 0.1.1
 
 - **`renderer`**: `createRenderer(container, parameters, options)` takes `options.touchAction` (default `none`, as before). A scene with no gesture of its own, such as a table you only tap, passes `pan-y`, so a finger moving along the page still scrolls it. The canvas style is now set by the small `styleCanvas`, which is tested without WebGL. Found in hexa-proof, where a finger on the table could not scroll the page.

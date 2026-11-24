@@ -29,6 +29,10 @@ Each module is its own import (`@1337exp/pkt-threejs-blueprint/<module>`), there
 |---|---|
 | `ease` | `Ease = (t) => number`, our curves (`easeOutBack` overshoots), `smoothstep(edge0, edge1, x)` in GLSL argument order |
 | `ticker` | `Ticker`: game time with a `speed` (0 is a hit-stop), `tween` and `wait` as promises, `add`, `busy`, `clear` |
+| `shake` | `TraumaShake`: `trauma` 0..1, `add`, `update(realDt)` (linear decay in real time), `offset(time)` → `{ x, y, roll }` from `trauma²` and summed sines. Pure maths, no `three` |
+| `hitstop` | `hitStop(ticker, { scale, duration })`: slows `Ticker.speed` and restores it after REAL seconds; overlapping hits are safe (only the newest restores). Returns `{ cancel, done }` |
+| `squash` | `squash(ticker, target, options)`: a 1.3 × 0.7 → 1 × 1 scale pop in 0.18 s with `easeOutBack`, on the ticker's own `tween`; a retrigger on the same target kills the previous squash |
+| `feel` | optional. `Feel` / `createFeel`: three impact tiers (`FEEL_TIERS`) and the accessibility settings `shake`, `flash`, `reduceMotion`; `hit(tier, { shake, ticker })` fires trauma and hit-stop in one call |
 | `spring` | `spring(stiffness, zeta)`, `stepSpring` (a number) and `stepSpring3` (a vector): the exact solution, stable at any step, the same path at any frame rate |
 | `rng` | `mulberry32(seed)`, `randomInt`; the sequence is frozen by a test, saved seeds stay valid |
 | `tuning` | `createTuning(values, { groups, storageKey })`: live values, saving only the differences from the defaults, reset, "copy as code" (`toSource`), safe `localStorage` |
@@ -52,6 +56,43 @@ await ticker.tween(0.4, (k) => (mesh.scale.x = 1 + k), easeOutBack);
 `dt` is the time between two frames in seconds, not a simulation rate: the frame rate stays the screen's (60, 120, 144 Hz). Cap it from above (`maxDt`) before feeding the ticker, so a hidden tab or a stall does not deliver a `dt` of seconds and send every tween to its end in one frame. Our projects use `1/30`, `0.05` or `0.1`; pick one deliberately.
 
 Springs do not need a cap to stay alive: `stepSpring` and `stepSpring3` use the exact solution of the spring equation, so they are stable for any `dt` and give the same path at 30, 60 or 144 frames per second. The usual one-line Euler step (`v += (k·(target − x) − c·v)·dt; x += v·dt`) does neither: stiffness 2000 with `zeta` 1 blows up below ~54 frames per second, and even where it holds the path depends on the frame rate. Do not write that line by hand.
+
+### Game feel
+
+Small, engine-neutral helpers for the layer that makes a hit feel like a hit (the ideas follow the public `game-feel` skill of gamedev-skills). They only touch the camera offset, a visual scale and `Ticker.speed`; the simulation is never moved.
+
+```ts
+import { Ticker } from '@1337exp/pkt-threejs-blueprint/ticker';
+import { startLoop } from '@1337exp/pkt-threejs-blueprint/loop';
+import { TraumaShake } from '@1337exp/pkt-threejs-blueprint/shake';
+import { squash } from '@1337exp/pkt-threejs-blueprint/squash';
+import { createFeel } from '@1337exp/pkt-threejs-blueprint/feel';
+
+const ticker = new Ticker();
+const feel = createFeel(); // optional; a settings screen sets feel.shake, feel.flash, feel.reduceMotion (0..1, 0..1, boolean)
+const shake = new TraumaShake({ maxOffset: { x: 0.12, y: 0.08 } }); // defaults are 12 × 8: pixels; here world units
+
+function onHit(tier: 'small' | 'medium' | 'large') {
+    feel.hit(tier, { shake, ticker, t: Math.random() });         // the tier's trauma + its hit-stop
+    squash(ticker, enemy.scale, { strength: feel.motionScale }); // 0 when motion is reduced
+}
+
+startLoop((realDt, now) => {
+    ticker.update(realDt); // game time: slowed by a hit-stop
+    shake.update(realDt);  // REAL time: keeps decaying during a hit-stop, so it never freezes off-centre
+    const o = shake.offset(now / 1000);
+    camera.position.set(base.x + o.x, base.y + o.y, base.z);
+    camera.rotation.z = o.roll;
+    renderer.render(scene, camera);
+}, { maxDt: 1 / 30 });
+```
+
+Recipes:
+
+- **Shake.** `add` stacks (it never resets). Small hit 0.1-0.2, medium 0.3-0.5, large 0.7-1. The visible shake is `trauma²`, so light hits barely move the picture. Apply `offset()` to the camera or a visual-only pivot, never to bodies. The offset is in the caller's units; the defaults suit pixels, so pass `maxOffset` for world units. `offset(time, out)` reuses an object (no allocation per frame).
+- **Hit-stop.** `hitStop(ticker, { scale: 0.05, duration: 0.08 })`. The duration is real time (`setTimeout` by default; pass `schedule` to drive it from your own clock, a fake one in tests). Only the newest hit restores, and it restores the speed the ticker had before the first one, so two hits 30 ms apart neither unfreeze early nor lock the speed. While a stop is active it owns `ticker.speed`: a pause menu should not use `speed` at the same moment. One stop per impact, under about 0.15 s.
+- **Squash.** The pose changes on the call, then eases back; a retrigger kills the previous squash, so the target always ends exactly at `rest`. A target is any `{ x, y }` (`mesh.scale` works). It runs on game time, so it slows with a hit-stop, which suits the hit pose.
+- **Tiers and accessibility.** `FEEL_TIERS`: small (trauma 0.1-0.2, no stop), medium (0.3-0.5, 0.05 s), large (0.7-1, 0.12 s). `feel.shake` and `feel.flash` are 0..1 multipliers (`feel.flashAmount(alpha)` for your own flash overlay); `feel.reduceMotion` turns off shake and squash (hit-stop stays). Keep flashes at three per second or fewer. Nothing is stored: keep the settings in your own settings screen.
 
 ## How it is built
 

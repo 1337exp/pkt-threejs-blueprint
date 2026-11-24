@@ -1,6 +1,6 @@
 {
   "name": "@1337exp/pkt-threejs-blueprint",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The small shared layer our Three.js prototypes keep rewriting: game clock and tweens, springs, seeded random, live-tuning core. Import only what you need.",
   "keywords": [
     "threejs",
@@ -33,6 +33,22 @@
     "./ticker": {
       "types": "./dist/core/ticker.d.ts",
       "import": "./dist/core/ticker.js"
+    },
+    "./shake": {
+      "types": "./dist/core/shake.d.ts",
+      "import": "./dist/core/shake.js"
+    },
+    "./hitstop": {
+      "types": "./dist/core/hitstop.d.ts",
+      "import": "./dist/core/hitstop.js"
+    },
+    "./squash": {
+      "types": "./dist/core/squash.d.ts",
+      "import": "./dist/core/squash.js"
+    },
+    "./feel": {
+      "types": "./dist/core/feel.d.ts",
+      "import": "./dist/core/feel.js"
     },
     "./spring": {
       "types": "./dist/core/spring.d.ts",
