@@ -43,6 +43,9 @@ Each module is its own import (`@1337exp/pkt-threejs-blueprint/<module>`), there
 | `vue/tuning-panel` | needs `vue`. `TuningPanel`: draws a `tuning` (groups of sliders, what differs from the defaults, Copy as code, Reset). No `.vue` file, no UI library; looks are `--tbp-*` CSS variables with our dark-theme values as fallbacks |
 | `gpu-timer` | `GpuTimer(gl)`: video-card time per named section through `EXT_disjoint_timer_query_webgl2` (`begin` / `end` / `measure`, `poll()` once per frame, `stats()`: last, mean, max, count); no-op without the extension (`supported`), disjoint events discard the queries in flight |
 | `dispose` | needs `three`. `disposeObject(root, { textures })`: geometries and materials (arrays too) freed once however many meshes share them; textures only when asked |
+| `scope` | needs `three`. `Scope`: one place that owns what must be given back (a geometry, a material, a texture, a listener, a timer, a child scope, a whole tree of objects) and returns all of it with one `dispose()`, last added first, once; a failing teardown does not leave the rest held. `Slot`: for what is made again and again; `next()` gives back the last scope and hands out a fresh one |
+| `latest` | `latest()`: latest wins, for work that answers later. `next()` starts a try and gives a ticket (`() => boolean`) that says whether it is still the newest; `cancel()` makes every ticket say no. Replaces a hand-kept `++generation` counter |
+| `watch-disposal` | needs `three`. `watchDisposal(root, { textures })`: a leak check for tests with no video card; it listens to the `dispose` events of the geometries, materials (and textures on request) under a tree, and `held()` names what was not given back |
 
 ```ts
 import { Ticker } from '@1337exp/pkt-threejs-blueprint/ticker';
@@ -74,6 +77,33 @@ const adaptive = new AdaptiveScale({ targetMs: 16.7, min: 0.6 });
 ```
 
 Time on the processor lies for a GPU-bound scene: a frame that "takes 4 ms" may only be waiting. Measure the card, per pass. A query's result can be read only in a LATER task (the WebGL spec holds it back until the script yields), so a measurement loop is asynchronous; and the card's clocks fall during pauses, so measure in one unbroken batch. A screen waiting for the vertical sync never shows a frame faster than its refresh, which is why `AdaptiveScale` tries the scale upwards instead of waiting to see a fast frame.
+
+### Giving resources back
+
+```ts
+import { Scope, Slot } from '@1337exp/pkt-threejs-blueprint/scope';
+import { latest } from '@1337exp/pkt-threejs-blueprint/latest';
+import { watchDisposal } from '@1337exp/pkt-threejs-blueprint/watch-disposal';
+
+const scope = new Scope();
+const mesh = scope.object(new Mesh(geometry, material));        // geometries and materials of the tree, each once
+scope.listen(window, 'resize', onResize);                       // removed with the scope
+const timer = scope.interval(tick, 1000);                       // cleared with the scope; `timer()` cancels it earlier
+scope.dispose();                                                // everything, last added first, once
+
+const labels = new Slot();                                      // for what is redrawn: next() frees the last one
+function setLabels(texts: string[]) { const s = labels.next(); for (const t of texts) s.object(makeLabel(t)); }
+
+const ticket = tries.next();                                    // latest wins: an answer that comes late asks first
+const image = await load(url);
+if (!ticket()) { image.dispose(); return; }
+
+const watch = watchDisposal(root);                              // in a test: tear down, then expect nothing is held
+scope.dispose();
+expect(watch.held()).toEqual([]);
+```
+
+`scope.object(root)` frees every geometry and material under `root`, shared ones too, and textures only with `{ textures: true }`: do not put into such a tree what outlives it. A leak caught in a headless browser (`renderer.info.memory` and the listener count must hold still over many create-and-destroy rounds) is a separate check that lives in the project, see game-digitme `npm run leaks`.
 
 ### Game feel
 
