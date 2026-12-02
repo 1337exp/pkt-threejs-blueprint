@@ -8,7 +8,7 @@
  * область заменяет прошлую и сначала возвращает её. Это ответ на ошибки, которые повторялись руками: ресурс освобождён в одном месте и забыт в другом, слушатель добавлен и не снят, массив
  * материалов, у которого нет `dispose`.
  */
-import { disposeObject } from './dispose';
+import { disposeTree } from './dispose-internal.js';
 import type { Object3D } from 'three';
 
 /** Anything with a `dispose()`: a geometry, a material, a texture, a troika text, a render target, a scope. / Всё, у чего есть `dispose()`. */
@@ -22,10 +22,8 @@ export interface ListenTarget {
     removeEventListener(type: string, listener: never, options?: never): void;
 }
 
-const hasDispose = (x: unknown): x is Disposable => typeof (x as Disposable | null)?.dispose === 'function';
-
 export class Scope implements Disposable {
-    private teardowns: (() => void)[] = [];
+    private teardowns = new Set<() => void>();
     private done = false;
 
     /** Whether it has been given back. Anything added after that is given back at once. / Возвращена ли уже. Добавленное после этого возвращается сразу. */
@@ -33,16 +31,18 @@ export class Scope implements Disposable {
         return this.done;
     }
 
-    /** Runs `teardown` when the scope is disposed. Returns it, so a caller can run it early (and only once). / Выполнит `teardown` при `dispose`. */
+    /** Runs `teardown` when the scope is disposed. Returns it, so a caller can run it early (and only once); completed registrations release their callbacks. / Выполнит `teardown` при `dispose`; после раннего вызова больше не удерживает его. */
     add(teardown: () => void): () => void {
-        let ran = false;
+        let pending: (() => void) | undefined = teardown;
         const once = (): void => {
-            if (ran) return;
-            ran = true;
-            teardown();
+            const run = pending;
+            if (!run) return;
+            pending = undefined;
+            this.teardowns.delete(once);
+            run();
         };
         if (this.done) once();
-        else this.teardowns.push(once);
+        else this.teardowns.add(once);
         return once;
     }
 
@@ -53,20 +53,21 @@ export class Scope implements Disposable {
     }
 
     /**
-     * Owns a tree of three objects: everything under `root` that has a `dispose` of its own (a troika text frees its glyphs and its materials) is disposed by it, and the rest (geometries and
-     * materials, a single one or an array, each once however many meshes share it) by `disposeObject`. Textures are NOT freed unless `textures: true`: a texture is often shared. The root is
-     * taken off its parent. Returns `root`.
-     * Берёт во владение дерево объектов three: всё, у чего есть свой `dispose` (текст troika), освобождает оно, остальное (геометрии и материалы, одиночные и массивом, каждый один раз)
-     * освобождает `disposeObject`. Текстуры НЕ освобождаются без `textures: true`: текстура часто общая. Корень отцепляется от родителя.
+     * Owns a tree and detaches its root. Calls each node's dispose once, then disposes its geometries and materials,
+     * skipping resources already disposed by a node. Textures are optional and off by default. Custom node disposers
+     * must not dispose resources shared with another custom disposer or outside this tree. All work is attempted after
+     * errors; the first error is rethrown. / Владеет деревом и отцепляет корень. Вызывает dispose каждого узла и затем
+     * освобождает ещё не освобождённые геометрии и материалы; текстуры только по запросу. Пользовательские dispose
+     * не должны освобождать ресурсы, общие с другими пользовательскими dispose или объектами вне дерева. После ошибки
+     * продолжает работу и бросает первую ошибку.
      */
     object<T extends Object3D>(root: T, options: { textures?: boolean } = {}): T {
         this.add(() => {
-            root.removeFromParent();
-            root.traverse((o) => {
-                if (o !== root && hasDispose(o)) o.dispose();
-            });
-            if (hasDispose(root)) root.dispose();
-            disposeObject(root, options);
+            let failed = false;
+            let first: unknown;
+            try { root.removeFromParent(); } catch (error) { failed = true; first = error; }
+            try { disposeTree(root, options, true); } catch (error) { if (!failed) { failed = true; first = error; } }
+            if (failed) throw first;
         });
         return root;
     }
@@ -81,10 +82,19 @@ export class Scope implements Disposable {
         return this.add(() => target.removeEventListener(type, l, removed));
     }
 
-    /** `setTimeout` that is cancelled with the scope. / `setTimeout`, который отменяется вместе с областью. */
+    /** `setTimeout` that is cancelled with the scope and unregisters when it fires. / `setTimeout` отменяется с областью и удаляется из неё после срабатывания. */
     timeout(fn: () => void, ms: number): () => void {
-        const id = setTimeout(fn, ms);
-        return this.add(() => clearTimeout(id));
+        let callback: (() => void) | undefined = fn;
+        const id = setTimeout(() => {
+            const run = callback;
+            cancel();
+            run?.();
+        }, ms);
+        const cancel = this.add(() => {
+            callback = undefined;
+            clearTimeout(id);
+        });
+        return cancel;
     }
 
     /** `setInterval` that is cancelled with the scope. / `setInterval`, который отменяется вместе с областью. */
@@ -106,8 +116,8 @@ export class Scope implements Disposable {
     dispose(): void {
         if (this.done) return;
         this.done = true;
-        const list = this.teardowns;
-        this.teardowns = [];
+        const list = Array.from(this.teardowns);
+        this.teardowns.clear();
         let first: unknown;
         let failed = false;
         for (let i = list.length - 1; i >= 0; i--) {

@@ -2,19 +2,23 @@
 
 ## Unreleased
 
-- **`gpu-timer`**: `onResult(name, ms, tag)` in the options and an optional `tag` on `begin` / `measure`: each result comes back once, in issue order, with the tag it was started with, so a value can be laid against the frame it belongs to (a log of slow frames). `stats()` kept only the latest value per name. Found in game-digitme (the frame-dip recorder).
+- **`scope`**: `scope.ts` imported `./dispose` without `.js`, so a plain Node ESM consumer could not load it (Vite forgave it). `npm run check:pack` now packs the archive, checks the declarations and imports every public export from an unpacked consumer; `prepublishOnly` runs it.
+- **`scope`**: a teardown run early and a timeout that already fired leave the scope's list, so a long-lived scope with many timers no longer grows; the order (last added first) and once-only stay.
+- **`scope` / `dispose`**: one tree walk for both (`dispose-internal`). `scope.object` calls each node's own `dispose()` once, then frees the geometries and materials no node freed already (it listens to their `dispose` events), so an `InstancedMesh` or an `AxesHelper` sharing them with ordinary meshes is not freed twice; it goes on after an error and rethrows the first. Textures in uniform arrays are found too (`textures: true`, also in `watch-disposal`). `disposeObject` still calls only `InstancedMesh.dispose()` among node disposers.
+- **`collide2d`**: `move` capped the substeps at 256 by making them longer, so a very long move could pass through a thin shape; now such a move (with shapes present) throws `RangeError` before touching `p` or `v`. The cell size, shapes, query boxes and move arguments are checked to be finite (radius positive).
+- **`pointer`**: `rayOnPlane` refreshes the matrices of the camera's parents too (a camera on a rig moved since the last render).
+- **`gpu-timer`**: `onResult(name, ms, tag)` in the options and an optional `tag` on `begin` / `measure`: each result comes back once, in issue order, with the tag it was started with, so a value can be laid against the frame it belongs to (a log of slow frames). `stats()` kept only the latest value per name.
 
 ## 0.1.4
 
 - **`scope`** (needs `three`): `Scope` owns what must be given back (geometries, materials, textures, listeners, timers, child scopes, whole trees of objects through `object`) and returns all of it with one `dispose()`, last added first, once; every teardown runs even if one throws (the first error is rethrown after the rest). `Slot` is the scope of something made again and again: `next()` gives back the last scope and hands out a fresh one, also when a teardown asks for the next scope itself. A listener is removed as it was added even if the caller changes its options object later.
 - **`latest`**: `latest()`, the "latest wins" ticket for work that answers later; replaces a hand-kept `++generation` counter, which was written four times in one project and is easy to forget on one path.
 - **`watch-disposal`** (needs `three`): `watchDisposal(root, { textures })`, a leak check for tests with no video card: it names the geometries, materials and (on request) textures under a tree that were not given back.
-- **`collide2d`**: `Colliders2D`, a circle walker against circles, capsules and convex polygons in a spatial hash; `move` in substeps with push-out over several contacts and sliding, never ends inside a shape at any speed. Written in game-digitme (the hero among rocks) and put here as it needs nothing of the game.
-- Taken from the `pjk-blueprint` module of game-deck-of-bones, where they were tried first and held up; the same code, now with tests of their own. Used in game-digitme (the leak check `npm run leaks`).
+- **`collide2d`**: `Colliders2D`, a circle walker against circles, capsules and convex polygons in a spatial hash; `move` in substeps with push-out over several contacts and sliding, never ends inside a shape at any speed.
 
 ## 0.1.3
 
-- **`gpu-timer`** (needs `three` only for the context it is given): `GpuTimer` wraps `EXT_disjoint_timer_query_webgl2`: `begin` / `end` / `measure(name, fn)` time named sections on the video card, `poll()` once per frame collects the finished ones (last, exponential mean, max, count), a disjoint event throws the queries in flight away, and without the extension every call is a no-op (`supported` is false). One section at a time (the extension does not nest). Found in game-digitme, where the cost of a heavy shader had to be told apart pass by pass.
+- **`gpu-timer`** (needs `three` only for the context it is given): `GpuTimer` wraps `EXT_disjoint_timer_query_webgl2`: `begin` / `end` / `measure(name, fn)` time named sections on the video card, `poll()` once per frame collects the finished ones (last, exponential mean, max, count), a disjoint event throws the queries in flight away, and without the extension every call is a no-op (`supported` is false). One section at a time (the extension does not nest).
 - **`quality`**: `Quality` (named levels as plain objects of settings, `set`, `step`, `subscribe`) and `AdaptiveScale` (adaptive resolution from the frame time: down quickly when slow, tried upwards after holding on target, a failed try backs off twice as long, so it settles instead of swinging; it works under a vertical sync, where "faster than target" cannot be seen). Pure, tested without a screen.
 
 ## 0.1.2

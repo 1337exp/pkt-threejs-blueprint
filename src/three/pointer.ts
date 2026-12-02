@@ -27,14 +27,14 @@ const raycaster = new Raycaster();
 
 /**
  * Where the ray through `ndc` meets `plane`; `null` when it never does (parallel, or the plane is behind the camera).
- * Refreshes the camera's world matrix first, so a camera moved since the last render (a shake, a rig) still aims right.
+ * Refreshes the camera's world matrix and its ancestors first, so a camera moved since the last render (a shake, a rig) still aims right.
  * Pass `out` to avoid an allocation per move event.
  * Где луч через `ndc` встречает `plane`; `null`, если не встречает (параллелен или плоскость позади камеры).
- * Сначала обновляет мировую матрицу камеры, поэтому камера, сдвинутая после последнего кадра (тряска, штатив), всё равно целится верно.
+ * Сначала обновляет мировые матрицы камеры и её предков, поэтому камера, сдвинутая после последнего кадра (тряска, штатив), всё равно целится верно.
  * Передай `out`, чтобы не создавать объект на каждое событие движения.
  */
 export function rayOnPlane(ndc: { x: number; y: number }, camera: Camera, plane: Plane, out: Vector3 = new Vector3()): Vector3 | null {
-    camera.updateMatrixWorld();
+    camera.updateWorldMatrix(true, false);
     raycaster.setFromCamera(ndc as Vector2, camera);
     return raycaster.ray.intersectPlane(plane, out);
 }

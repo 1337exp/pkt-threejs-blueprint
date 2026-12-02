@@ -13,3 +13,6 @@ dist
 .idea
 .claude/*
 !.claude/skills/
+
+# Left by an interrupted npm run check:pack / остаётся от прерванной проверки пакета
+.pack-check-*

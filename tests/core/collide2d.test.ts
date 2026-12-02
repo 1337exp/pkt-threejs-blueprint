@@ -181,3 +181,29 @@ describe('polygonArea2', () => {
         expect(polygonArea2([0, 0, 0, 1, 1, 1, 1, 0])).toBeCloseTo(-2, 9);
     });
 });
+
+describe('bounded movement', () => {
+    it('stays on the near side of a thin wall within the limit', () => {
+        const world = new Colliders2D();
+        world.add({ kind: 'poly', pts: [-0.01, -5, 0.01, -5, 0.01, 5, -0.01, 5] });
+        const p = { x: -5, z: 0 };
+        expect(world.move(p, 10, 0, 0.3)).toBe(true);
+        expect(p.x).toBeCloseTo(-0.31, 5);
+    });
+    it('rejects excessive movement without changing position or velocity, but permits it in an empty world', () => {
+        const world = new Colliders2D();
+        world.add({ kind: 'circle', x: 0, z: 0, r: 1 });
+        const p = { x: -50, z: 0 }, v = { x: 10, z: 0 };
+        expect(() => world.move(p, 100, 0, 0.3, v)).toThrow(RangeError);
+        expect(p).toEqual({ x: -50, z: 0 }); expect(v).toEqual({ x: 10, z: 0 });
+        world.clear(); expect(world.move(p, 100, 0, 0.3, v)).toBe(false); expect(p.x).toBe(50);
+    });
+    it('rejects invalid cell, shape, query and movement arguments', () => {
+        for (const cell of [0, -1, NaN, Infinity]) expect(() => new Colliders2D(cell)).toThrow(RangeError);
+        const w = new Colliders2D();
+        expect(() => w.add({ kind: 'circle', x: Infinity, z: 0, r: 1 })).toThrow(RangeError);
+        expect(() => w.query(0, 0, Infinity, 1, [])).toThrow(RangeError);
+        for (const r of [0, -1, NaN, Infinity]) expect(() => w.move({ x: 0, z: 0 }, 1, 0, r)).toThrow(RangeError);
+        expect(() => w.move({ x: 0, z: 0 }, Infinity, 0, 1)).toThrow(RangeError);
+    });
+});

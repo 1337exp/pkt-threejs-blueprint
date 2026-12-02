@@ -8,6 +8,7 @@
  * перерисовку текста с контуром, у которого остались материалы; её нашёл только обзор. Текстуры смотрятся только с `textures: true` (общая текстура не дело дерева).
  */
 import type { BufferGeometry, Material, Object3D, Texture } from 'three';
+import { materialTextures } from './dispose-internal.js';
 
 type Resource = BufferGeometry | Material | Texture;
 
@@ -22,8 +23,6 @@ export interface DisposalWatch {
     /** The resources that have not been disposed yet, with what they are. / Ресурсы, которые ещё не возвращены, и что они. */
     held(): string[];
 }
-
-const isTexture = (v: unknown): v is Texture => typeof v === 'object' && v !== null && (v as Texture).isTexture === true;
 
 const describe = (r: Resource): string => `${r.constructor.name}${(r as { name?: string }).name ? ` "${(r as { name?: string }).name}"` : ''}`;
 
@@ -46,9 +45,7 @@ export function watchDisposal(root: Object3D, options: { textures?: boolean } = 
         for (const material of materials) {
             watch(material);
             if (options.textures) {
-                for (const value of Object.values(material)) if (isTexture(value)) watch(value);
-                const uniforms = (material as { uniforms?: Record<string, { value: unknown }> }).uniforms;
-                if (uniforms) for (const u of Object.values(uniforms)) if (isTexture(u.value)) watch(u.value);
+                for (const texture of materialTextures(material)) watch(texture);
             }
         }
     });

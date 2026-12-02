@@ -113,7 +113,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "tsc -p tsconfig.build.json",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    "check:pack": "node scripts/check-packed-exports.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run check:pack"
   },
   "peerDependencies": {
     "three": ">=0.186.1 <0.188.0",

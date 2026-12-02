@@ -1,12 +1,10 @@
 /**
  * COLLISION IN THE PLAN VIEW: a walker that is a circle (a capsule seen from above) against flat shapes on the ground: circles, capsules and
  * convex polygons, kept in a spatial hash by cell. `move` pushes the walker out of what it runs into and lets it slide along the edge, over
- * several contacts at once (a corner, two stones close together), and it walks in substeps shorter than half the walker's radius, so no speed
- * goes through a thin shape. No three.js here: only numbers (x to the right, z the other way on the ground).
+ * several contacts at once (a corner, two stones close together), and it walks in substeps shorter than half the walker's radius, with at most 256 substeps per move; longer moves in a world with obstacles throw before changing state. No three.js here: only numbers (x to the right, z the other way on the ground).
  * СТОЛКНОВЕНИЯ В ПЛАНЕ: идущий это круг (капсула, увиденная сверху) против плоских фигур на земле: кругов, капсул и выпуклых многоугольников,
  * хранимых в пространственном хеше по клеткам. `move` выталкивает идущего из того, во что он упёрся, и даёт ему скользить вдоль края, по
- * нескольким касаниям сразу (угол, два близких камня); идёт он подшагами короче половины радиуса, так что никакая скорость не проходит
- * сквозь тонкую фигуру. Three.js здесь нет: только числа (x вправо, z в другую сторону по земле).
+ * нескольким касаниям сразу (угол, два близких камня); идёт он подшагами короче половины радиуса, не более 256 подшагов за движение; более длинное движение при наличии препятствий бросает исключение до изменения состояния. Three.js здесь нет: только числа (x вправо, z в другую сторону по земле).
  */
 
 /** A flat shape: `pts` of a polygon are x, z pairs, convex (the order is fixed on `add`). / Плоская фигура: `pts` многоугольника пары x, z, выпуклый (порядок исправляется в `add`). */
@@ -136,8 +134,10 @@ export class Colliders2D {
     private stamp = 0;
     private readonly hit: Contact = { nx: 0, nz: 0, depth: 0 };
 
-    /** `cell` is the side of a hash cell in metres: about the size of a typical shape. / `cell` сторона клетки хеша в метрах: примерно с обычную фигуру. */
-    constructor(readonly cell = 4) {}
+    /** `cell` must be finite and positive; it is the side of a hash cell in metres: about the size of a typical shape. / `cell` должна быть конечной и положительной; это сторона клетки хеша в метрах: примерно с обычную фигуру. */
+    constructor(readonly cell = 4) {
+        if (!Number.isFinite(cell) || cell <= 0) throw new RangeError('cell must be finite and positive');
+    }
 
     get size(): number {
         return this.shapes.length;
@@ -151,6 +151,10 @@ export class Colliders2D {
 
     add(shape: Shape2D): void {
         let s = shape;
+        const values = s.kind === 'circle' ? [s.x, s.z, s.r] : s.kind === 'capsule' ? [s.ax, s.az, s.bx, s.bz, s.r] : s.pts;
+        if (!values.every(Number.isFinite) || (s.kind !== 'poly' && s.r < 0) || (s.kind === 'poly' && s.pts.length % 2 !== 0)) {
+            throw new RangeError('shape coordinates must be finite and radii non-negative');
+        }
         if (s.kind === 'poly') {
             if (s.pts.length < 6) return;
             if (polygonArea2(s.pts) < 0) {
@@ -161,6 +165,7 @@ export class Colliders2D {
         }
         const id = this.shapes.length;
         const box = boxOf(s);
+        this.validateBox(...box);
         this.shapes.push(s);
         this.boxes.push(box);
         const c = this.cell;
@@ -177,6 +182,7 @@ export class Colliders2D {
 
     /** The shapes whose box touches the box (x0, z0)–(x1, z1), each once, appended to `out`. / Фигуры, чья рамка касается рамки (x0, z0)–(x1, z1), по разу, добавляются в `out`. */
     query(x0: number, z0: number, x1: number, z1: number, out: Shape2D[]): Shape2D[] {
+        this.validateBox(x0, z0, x1, z1);
         const c = this.cell;
         this.stamp = (this.stamp + 1) >>> 0 || 1;
         for (let j = Math.floor(z0 / c); j <= Math.floor(z1 / c); j++) {
@@ -192,6 +198,15 @@ export class Colliders2D {
             }
         }
         return out;
+    }
+
+    private validateBox(x0: number, z0: number, x1: number, z1: number): void {
+        // Runs on every contact (several per substep): no array, no closure. / Идёт на каждом касании: без массива и замыкания.
+        const c = this.cell;
+        const limit = Number.MAX_SAFE_INTEGER * c;
+        if (!(x0 <= x1 && z0 <= z1 && x0 > -limit && z0 > -limit && x1 < limit && z1 < limit)) {
+            throw new RangeError('box coordinates must be finite, ordered, and within the hash range');
+        }
     }
 
     private readonly near: Shape2D[] = [];
@@ -245,21 +260,25 @@ export class Colliders2D {
     }
 
     /**
-     * Walk the circle at `p` by (dx, dz): in substeps no longer than half the radius, each followed by `push`, so the circle slides along what it
-     * meets and never ends inside it, at any speed. When a substep leaves it squeezed, it goes back to where it was before the substep. `v`, if
-     * given, loses what points into the shapes touched. Returns whether anything was touched.
-     * Провести круг в `p` на (dx, dz): подшагами не длиннее половины радиуса, после каждого `push`, так что круг скользит вдоль встреченного и
-     * не оказывается внутри ни на какой скорости. Если подшаг оставил его зажатым, он возвращается туда, где был до подшага. `v`, если дана,
-     * теряет то, что направлено в задетые фигуры. Возвращает, задето ли что-то.
+     * Walk by (dx, dz) in substeps no longer than half the positive radius, sliding along contacts. With obstacles,
+     * moves needing more than 256 substeps throw RangeError before changing p or v; split the move. An empty world has
+     * no distance limit. Position, displacement, velocity and radius must be finite. A squeezed substep is reverted.
+     * Провести круг подшагами не длиннее половины положительного радиуса, скользя вдоль препятствий. При наличии
+     * препятствий движение более чем за 256 подшагов вызывает RangeError до изменения p и v; разделите движение.
+     * В пустом мире длина не ограничена. Позиция, перемещение, скорость и радиус должны быть конечными.
      */
     move(p: { x: number; z: number }, dx: number, dz: number, radius: number, v?: { x: number; z: number }): boolean {
+        if ((!Number.isFinite(p.x) || !Number.isFinite(p.z) || !Number.isFinite(dx) || !Number.isFinite(dz) || !Number.isFinite(radius) || (v !== undefined && (!Number.isFinite(v.x) || !Number.isFinite(v.z)))) || radius <= 0 || !Number.isFinite(p.x + dx) || !Number.isFinite(p.z + dz)) {
+            throw new RangeError('position, movement and velocity must be finite and radius must be positive');
+        }
         if (this.shapes.length === 0) {
             p.x += dx;
             p.z += dz;
             return false;
         }
         const dist = Math.hypot(dx, dz);
-        const n = Math.min(Math.max(Math.ceil(dist / (radius * 0.5)), 1), 256);
+        const n = Math.max(Math.ceil(dist / (radius * 0.5)), 1);
+        if (n > 256) throw new RangeError('movement exceeds 256 collision substeps; split it into smaller moves');
         const sx = dx / n;
         const sz = dz / n;
         let touched = false;

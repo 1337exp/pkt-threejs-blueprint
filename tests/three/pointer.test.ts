@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PerspectiveCamera, Plane, Vector2, Vector3 } from 'three';
+import { Group, PerspectiveCamera, Plane, Vector2, Vector3 } from 'three';
 import { clientToNdc, rayOnPlane } from '../../src/three/pointer';
 
 const element = (left: number, top: number, width: number, height: number) => ({ getBoundingClientRect: () => ({ left, top, width, height }) });
@@ -89,4 +89,12 @@ describe('rayOnPlane', () => {
         expect(moved.x - hit.x).toBeCloseTo(3, 9);
         expect(moved.y - hit.y).toBeCloseTo(-2, 9);
     });
+});
+
+it('refreshes a camera parent moved since the last render', () => {
+    const group = new Group(); const camera = new PerspectiveCamera(90, 1, 0.1, 100);
+    camera.position.z = 10; group.add(camera); group.updateMatrixWorld(true);
+    group.position.set(3, -2, 0);
+    const hit = rayOnPlane({ x: 0, y: 0 }, camera, new Plane(new Vector3(0, 0, 1), 0))!;
+    expect(hit.x).toBeCloseTo(3); expect(hit.y).toBeCloseTo(-2);
 });
