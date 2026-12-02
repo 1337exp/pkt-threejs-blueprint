@@ -54,6 +54,26 @@ describe('GpuTimer', () => {
         expect(gl.issued).toHaveLength(0);
     });
 
+    it('reports each result with its tag, in issue order; a disjoint event reports none', () => {
+        const gl = new FakeGl();
+        const got: [string, number, number | undefined][] = [];
+        const t = new GpuTimer(gl, { onResult: (name, ms, tag) => got.push([name, ms, tag]) });
+        t.measure('frame', () => {}, 7);
+        t.measure('frame', () => {}, 8);
+        t.measure('untagged', () => {});
+        gl.finish(1, 2); // a later one finished first: it waits for the earlier
+        expect(t.poll()).toBe(0);
+        gl.finish(0, 1);
+        gl.finish(2, 3);
+        expect(t.poll()).toBe(3);
+        expect(got).toEqual([['frame', 1, 7], ['frame', 2, 8], ['untagged', 3, undefined]]);
+        t.measure('frame', () => {}, 9);
+        gl.disjoint = true;
+        gl.finish(3, 4);
+        expect(t.poll()).toBe(0);
+        expect(got).toHaveLength(3);
+    });
+
     it('collects finished sections in milliseconds, by name', () => {
         const gl = new FakeGl();
         const t = new GpuTimer(gl);

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`gpu-timer`**: `onResult(name, ms, tag)` in the options and an optional `tag` on `begin` / `measure`: each result comes back once, in issue order, with the tag it was started with, so a value can be laid against the frame it belongs to (a log of slow frames). `stats()` kept only the latest value per name. Found in game-digitme (the frame-dip recorder).
+
 ## 0.1.4
 
 - **`scope`** (needs `three`): `Scope` owns what must be given back (geometries, materials, textures, listeners, timers, child scopes, whole trees of objects through `object`) and returns all of it with one `dispose()`, last added first, once; every teardown runs even if one throws (the first error is rethrown after the rest). `Slot` is the scope of something made again and again: `next()` gives back the last scope and hands out a fresh one, also when a teardown asks for the next scope itself. A listener is removed as it was added even if the caller changes its options object later.

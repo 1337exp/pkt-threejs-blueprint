@@ -45,11 +45,19 @@ export interface GpuTimerStat {
 export interface GpuTimerOptions {
     /** Weight of a new result in the mean, 0..1. Default 0.15. / Вес нового результата в среднем, 0..1. По умолчанию 0,15. */
     smoothing?: number;
+    /**
+     * Called with every collected result, in the order the sections were issued, with the `tag` given to `begin` / `measure` (a frame number,
+     * say): the per-frame value that `stats()` only keeps as `last`. A section spoilt by a disjoint event never reports.
+     * Зовётся с каждым собранным результатом в порядке выдачи секций, с `tag`, отданным `begin` / `measure` (например, номер кадра): значение
+     * по кадрам, которое `stats()` хранит лишь как `last`. Секция, испорченная событием «disjoint», не сообщает о себе никогда.
+     */
+    onResult?: (name: string, ms: number, tag: number | undefined) => void;
 }
 
 interface Pending {
     name: string;
     query: unknown;
+    tag: number | undefined;
 }
 
 export class GpuTimer {
@@ -58,6 +66,7 @@ export class GpuTimer {
     private readonly gl: TimerGl;
     private readonly ext: TimerExtension | null;
     private readonly smoothing: number;
+    private readonly onResult: GpuTimerOptions['onResult'];
     private readonly pending: Pending[] = [];
     private readonly table = new Map<string, GpuTimerStat>();
     private running: Pending | null = null;
@@ -65,18 +74,19 @@ export class GpuTimer {
     constructor(gl: TimerGl | WebGL2RenderingContext, options: GpuTimerOptions = {}) {
         this.gl = gl as TimerGl;
         this.smoothing = options.smoothing ?? 0.15;
+        this.onResult = options.onResult;
         this.ext = (this.gl.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExtension | null) ?? null;
         this.supported = this.ext !== null;
     }
 
-    /** Start a named section; ends the one that is running. / Начать именованную секцию; закрывает идущую. */
-    begin(name: string): void {
+    /** Start a named section; ends the one that is running. `tag` comes back to `onResult`. / Начать именованную секцию; закрывает идущую. `tag` вернётся в `onResult`. */
+    begin(name: string, tag?: number): void {
         if (!this.ext) return;
         this.end();
         const query = this.gl.createQuery();
         if (!query) return;
         this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, query);
-        this.running = { name, query };
+        this.running = { name, query, tag };
     }
 
     /** End the running section (safe to call with none running). / Закончить идущую секцию (можно звать, когда ничего не идёт). */
@@ -88,8 +98,8 @@ export class GpuTimer {
     }
 
     /** Run `fn` as one named section and return what it returns. / Выполнить `fn` как одну именованную секцию и вернуть её результат. */
-    measure<T>(name: string, fn: () => T): T {
-        this.begin(name);
+    measure<T>(name: string, fn: () => T, tag?: number): T {
+        this.begin(name, tag);
         try {
             return fn();
         } finally {
@@ -119,6 +129,7 @@ export class GpuTimer {
             this.gl.deleteQuery(p.query);
             this.pending.shift();
             this.record(p.name, ns / 1e6);
+            this.onResult?.(p.name, ns / 1e6, p.tag);
             taken++;
         }
         return taken;
