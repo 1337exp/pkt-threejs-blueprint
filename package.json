@@ -1,6 +1,6 @@
 {
   "name": "@1337exp/pkt-threejs-blueprint",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "The small shared layer our Three.js prototypes keep rewriting: game clock and tweens, springs, seeded random, live-tuning core. Import only what you need.",
   "keywords": [
     "threejs",
@@ -50,6 +50,10 @@
       "types": "./dist/core/feel.d.ts",
       "import": "./dist/core/feel.js"
     },
+    "./quality": {
+      "types": "./dist/core/quality.d.ts",
+      "import": "./dist/core/quality.js"
+    },
     "./spring": {
       "types": "./dist/core/spring.d.ts",
       "import": "./dist/core/spring.js"
@@ -73,6 +77,10 @@
     "./pointer": {
       "types": "./dist/three/pointer.d.ts",
       "import": "./dist/three/pointer.js"
+    },
+    "./gpu-timer": {
+      "types": "./dist/three/gpu-timer.d.ts",
+      "import": "./dist/three/gpu-timer.js"
     },
     "./dispose": {
       "types": "./dist/three/dispose.d.ts",

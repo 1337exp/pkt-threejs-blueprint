@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- **`gpu-timer`** (needs `three` only for the context it is given): `GpuTimer` wraps `EXT_disjoint_timer_query_webgl2`: `begin` / `end` / `measure(name, fn)` time named sections on the video card, `poll()` once per frame collects the finished ones (last, exponential mean, max, count), a disjoint event throws the queries in flight away, and without the extension every call is a no-op (`supported` is false). One section at a time (the extension does not nest). Found in game-digitme, where the cost of a heavy shader had to be told apart pass by pass.
+- **`quality`**: `Quality` (named levels as plain objects of settings, `set`, `step`, `subscribe`) and `AdaptiveScale` (adaptive resolution from the frame time: down quickly when slow, tried upwards after holding on target, a failed try backs off twice as long, so it settles instead of swinging; it works under a vertical sync, where "faster than target" cannot be seen). Pure, tested without a screen.
+
 ## 0.1.2
 
 - **`shake`**: `TraumaShake`, trauma 0..1 with linear decay in real time and a smooth offset / roll from `trauma²` and summed sines. Pure maths.

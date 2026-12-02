@@ -36,10 +36,12 @@ Each module is its own import (`@1337exp/pkt-threejs-blueprint/<module>`), there
 | `spring` | `spring(stiffness, zeta)`, `stepSpring` (a number) and `stepSpring3` (a vector): the exact solution, stable at any step, the same path at any frame rate |
 | `rng` | `mulberry32(seed)`, `randomInt`; the sequence is frozen by a test, saved seeds stay valid |
 | `tuning` | `createTuning(values, { groups, storageKey })`: live values, saving only the differences from the defaults, reset, "copy as code" (`toSource`), safe `localStorage` |
+| `quality` | `Quality(levels, order, initial)`: named quality levels as plain objects of settings (`level`, `settings`, `set`, `step`, `subscribe`); `AdaptiveScale({ targetMs })`: adaptive resolution from the frame time (`update(frameMs, dt)` returns true when the scale moved; down quickly, tried upwards after holding on target, a failed try backs off, so it settles). No `three` |
 | `loop` | `startLoop(frame, { maxDt })`: the frame loop; `frame(dt, now)` gets a delta capped at `maxDt` (required: you choose it); `stop()` |
 | `renderer` | needs `three`. `createRenderer(container, parameters, { touchAction })` (the canvas is `touch-action: none` unless you pass `pan-y` and the like), `bindResize(renderer, container, onResize)`: size and a pixel ratio capped at 2, read again on every resize |
 | `pointer` | needs `three`. `clientToNdc(event, element)`, `rayOnPlane(ndc, camera, plane)`: a pointer to the point on a plane, with the camera matrix refreshed |
 | `vue/tuning-panel` | needs `vue`. `TuningPanel`: draws a `tuning` (groups of sliders, what differs from the defaults, Copy as code, Reset). No `.vue` file, no UI library; looks are `--tbp-*` CSS variables with our dark-theme values as fallbacks |
+| `gpu-timer` | `GpuTimer(gl)`: video-card time per named section through `EXT_disjoint_timer_query_webgl2` (`begin` / `end` / `measure`, `poll()` once per frame, `stats()`: last, mean, max, count); no-op without the extension (`supported`), disjoint events discard the queries in flight |
 | `dispose` | needs `three`. `disposeObject(root, { textures })`: geometries and materials (arrays too) freed once however many meshes share them; textures only when asked |
 
 ```ts
@@ -56,6 +58,22 @@ await ticker.tween(0.4, (k) => (mesh.scale.x = 1 + k), easeOutBack);
 `dt` is the time between two frames in seconds, not a simulation rate: the frame rate stays the screen's (60, 120, 144 Hz). Cap it from above (`maxDt`) before feeding the ticker, so a hidden tab or a stall does not deliver a `dt` of seconds and send every tween to its end in one frame. Our projects use `1/30`, `0.05` or `0.1`; pick one deliberately.
 
 Springs do not need a cap to stay alive: `stepSpring` and `stepSpring3` use the exact solution of the spring equation, so they are stable for any `dt` and give the same path at 30, 60 or 144 frames per second. The usual one-line Euler step (`v += (k·(target − x) − c·v)·dt; x += v·dt`) does neither: stiffness 2000 with `zeta` 1 blows up below ~54 frames per second, and even where it holds the path depends on the frame rate. Do not write that line by hand.
+
+### Measure the video card, then choose
+
+```ts
+import { GpuTimer } from '@1337exp/pkt-threejs-blueprint/gpu-timer';
+import { AdaptiveScale, Quality } from '@1337exp/pkt-threejs-blueprint/quality';
+
+const timer = new GpuTimer(renderer.getContext());
+timer.measure('snow', () => renderer.render(snowScene, camera)); // then, every frame: timer.poll(); timer.stats().get('snow')?.mean
+
+const quality = new Quality({ low: { cell: 0.2 }, high: { cell: 0.1 } }, ['low', 'high'], 'high');
+const adaptive = new AdaptiveScale({ targetMs: 16.7, min: 0.6 });
+// every frame: if (adaptive.update(frameMs, dt)) renderer.setPixelRatio(basePixelRatio * adaptive.scale);
+```
+
+Time on the processor lies for a GPU-bound scene: a frame that "takes 4 ms" may only be waiting. Measure the card, per pass. A query's result can be read only in a LATER task (the WebGL spec holds it back until the script yields), so a measurement loop is asynchronous; and the card's clocks fall during pauses, so measure in one unbroken batch. A screen waiting for the vertical sync never shows a frame faster than its refresh, which is why `AdaptiveScale` tries the scale upwards instead of waiting to see a fast frame.
 
 ### Game feel
 
