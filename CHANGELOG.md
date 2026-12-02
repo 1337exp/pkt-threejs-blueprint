@@ -5,6 +5,7 @@
 - **`scope`** (needs `three`): `Scope` owns what must be given back (geometries, materials, textures, listeners, timers, child scopes, whole trees of objects through `object`) and returns all of it with one `dispose()`, last added first, once; every teardown runs even if one throws (the first error is rethrown after the rest). `Slot` is the scope of something made again and again: `next()` gives back the last scope and hands out a fresh one, also when a teardown asks for the next scope itself. A listener is removed as it was added even if the caller changes its options object later.
 - **`latest`**: `latest()`, the "latest wins" ticket for work that answers later; replaces a hand-kept `++generation` counter, which was written four times in one project and is easy to forget on one path.
 - **`watch-disposal`** (needs `three`): `watchDisposal(root, { textures })`, a leak check for tests with no video card: it names the geometries, materials and (on request) textures under a tree that were not given back.
+- **`collide2d`**: `Colliders2D`, a circle walker against circles, capsules and convex polygons in a spatial hash; `move` in substeps with push-out over several contacts and sliding, never ends inside a shape at any speed. Written in game-digitme (`npm run` there: the hero among rocks) and moved here as it needs nothing of the game.
 - Taken from the `pjk-blueprint` module of game-deck-of-bones, where they were tried first and held up; the same code, now with tests of their own. Used in game-digitme (the leak check `npm run leaks`).
 
 ## 0.1.3

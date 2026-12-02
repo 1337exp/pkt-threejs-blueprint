@@ -50,6 +50,10 @@
       "types": "./dist/core/feel.d.ts",
       "import": "./dist/core/feel.js"
     },
+    "./collide2d": {
+      "types": "./dist/core/collide2d.d.ts",
+      "import": "./dist/core/collide2d.js"
+    },
     "./latest": {
       "types": "./dist/core/latest.d.ts",
       "import": "./dist/core/latest.js"
