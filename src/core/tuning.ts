@@ -16,6 +16,22 @@ export interface Knob<K extends string = string> {
     unit?: string;
     /** The label in other languages, by locale code (`{ ru: '…' }`); the plain `label` is the default one. / Подпись на других языках по коду (`{ ru: '…' }`); обычная `label` — основная. */
     labels?: Record<string, string>;
+    /**
+     * A subheading over this knob: it opens a run of knobs inside the group, up to the next knob with one (a long group read in parts: "Shadow", "Light").
+     * Подзаголовок над этой ручкой: он открывает ряд ручек внутри группы, до следующей ручки с подзаголовком (длинная группа читается частями: «Тень», «Свет»).
+     */
+    heading?: string;
+    /** The subheading in other languages, by locale code. / Подзаголовок на других языках по коду. */
+    headings?: Record<string, string>;
+}
+
+/**
+ * The subheading whose run a knob is in: its own, or the last one above it in the group; none before the first.
+ * Подзаголовок, в чьём ряду стоит ручка: свой или последний над ней в группе; до первого никакого.
+ */
+export function headingOf<K extends string>(knobs: readonly Knob<K>[], index: number): Knob<K> | null {
+    for (let i = Math.min(index, knobs.length - 1); i >= 0; i--) if (knobs[i]!.heading !== undefined) return knobs[i]!;
+    return null;
 }
 
 /** Sliders under a heading. / Ползунки под заголовком. */

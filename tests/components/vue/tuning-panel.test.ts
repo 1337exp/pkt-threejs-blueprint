@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, reactive, type App } from 'vue';
-import { createTuning, type KnobGroup, type Tuning } from '../../../src/core/tuning';
+import { createTuning, headingOf, type KnobGroup, type Tuning } from '../../../src/core/tuning';
 import { TuningPanel, formatKnobValue, knobMatches } from '../../../src/components/vue/tuning-panel';
 
 const groups: KnobGroup<'speed' | 'stiffness' | 'glow'>[] = [
@@ -198,6 +198,51 @@ describe('TuningPanel: the store behind it', () => {
         const { app } = mount(tuning);
         app.unmount();
         expect(off).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('TuningPanel: subheadings inside a group', () => {
+    const headed = () =>
+        createTuning(
+            { size: 1, spot: 0.5, soft: 0.2, light: 1 },
+            {
+                groups: [
+                    {
+                        title: 'Hero',
+                        knobs: [
+                            { key: 'size', label: 'Size', min: 0, max: 2, step: 0.1 },
+                            { key: 'spot', label: 'Spot radius', min: 0, max: 1, step: 0.1, heading: 'Shadow', headings: { ru: 'Тень' } },
+                            { key: 'soft', label: 'Softness', min: 0, max: 1, step: 0.1 },
+                            { key: 'light', label: 'Light', min: 0, max: 2, step: 0.1, heading: 'Light' },
+                        ],
+                    },
+                ],
+            },
+        );
+    const order = (el: HTMLElement) => [...el.querySelectorAll('.tbp-subtitle, .tbp-knob')].map((n) => (n.classList.contains('tbp-subtitle') ? `# ${n.textContent}` : n.querySelector('.tbp-head span')!.textContent));
+
+    it('draws a subheading over the knob that opens its run, in the language of the panel', () => {
+        expect(order(mount(headed()).el)).toEqual(['Size', '# Shadow', 'Spot radius', 'Softness', '# Light', 'Light']);
+        expect(order(mount(headed(), { locales: ['ru', 'en'] }).el)).toContain('# Тень');
+    });
+
+    it('a search finds a run by its subheading and keeps the subheading over the first knob shown', async () => {
+        const { el } = mount(headed(), { search: true });
+        input(el.querySelector('.tbp-search') as HTMLInputElement, 'soft');
+        await nextTick();
+        expect(order(el)).toEqual(['# Shadow', 'Softness']);
+        input(el.querySelector('.tbp-search') as HTMLInputElement, 'shadow');
+        await nextTick();
+        expect(order(el)).toEqual(['# Shadow', 'Spot radius', 'Softness']);
+    });
+});
+
+describe('headingOf', () => {
+    it('is the knob that opens the run: itself or the last one above with a subheading, none before the first', () => {
+        const ks = [{ key: 'a' }, { key: 'b', heading: 'B' }, { key: 'c' }].map((k) => ({ label: k.key, min: 0, max: 1, step: 1, ...k }));
+        expect(headingOf(ks, 0)).toBeNull();
+        expect(headingOf(ks, 1)?.key).toBe('b');
+        expect(headingOf(ks, 2)?.key).toBe('b');
     });
 });
 

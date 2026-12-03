@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`tuning`**: a knob may open a run inside its group with a subheading (`heading`, `headings` by locale), so a long group reads in parts; `headingOf(knobs, i)` names the knob that opens the run of the i-th. **`vue/tuning-panel`** draws it as a caption with a line over the first shown knob of the run, and a search finds a run by its subheading.
 - **`scope`**: `scope.ts` imported `./dispose` without `.js`, so a plain Node ESM consumer could not load it (Vite forgave it). `npm run check:pack` now packs the archive, checks the declarations and imports every public export from an unpacked consumer; `prepublishOnly` runs it.
 - **`scope`**: a teardown run early and a timeout that already fired leave the scope's list, so a long-lived scope with many timers no longer grows; the order (last added first) and once-only stay.
 - **`scope` / `dispose`**: one tree walk for both (`dispose-internal`). `scope.object` calls each node's own `dispose()` once, then frees the geometries and materials no node freed already (it listens to their `dispose` events), so an `InstancedMesh` or an `AxesHelper` sharing them with ordinary meshes is not freed twice; it goes on after an error and rethrows the first. Textures in uniform arrays are found too (`textures: true`, also in `watch-disposal`). `disposeObject` still calls only `InstancedMesh.dispose()` among node disposers.

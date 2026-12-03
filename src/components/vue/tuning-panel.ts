@@ -1,5 +1,5 @@
 import { defineComponent, h, onBeforeUnmount, shallowRef, watch, type PropType, type VNode } from 'vue';
-import type { Knob, Tuning } from '../../core/tuning.js';
+import { headingOf, type Knob, type Tuning } from '../../core/tuning.js';
 
 /**
  * The "tweak it live" panel for Vue: draws the schema of a `Tuning` (groups of sliders), shows what differs from the defaults,
@@ -60,6 +60,8 @@ const CSS = `
 .tbp-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: var(--tbp-space-1, 4px); }
 .tbp-group + .tbp-group { margin-top: var(--tbp-space-3, 12px); }
 .tbp-title { margin-bottom: var(--tbp-space-2, 8px); color: var(--tbp-text-bright, #fff); font-weight: 600; font-size: var(--tbp-font-size-title, 13px); }
+.tbp-subtitle { display: flex; align-items: center; gap: var(--tbp-space-2, 8px); margin: var(--tbp-space-3, 12px) 0 var(--tbp-space-2, 8px); color: var(--tbp-text-muted, #8a8a8a); font-size: var(--tbp-font-size-subtitle, 11px); text-transform: uppercase; letter-spacing: 0.06em; }
+.tbp-subtitle::after { content: ''; flex: 1; height: 1px; background: var(--tbp-border, rgb(51 51 51 / 0.4)); }
 .tbp-knob { display: block; margin-bottom: var(--tbp-space-2, 8px); }
 .tbp-head { display: flex; justify-content: space-between; margin-bottom: var(--tbp-space-1, 4px); color: var(--tbp-text-muted, #8a8a8a); }
 .tbp-value { color: var(--tbp-text-bright, #fff); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -202,32 +204,40 @@ export const TuningPanel = defineComponent({
 
             const lang = locale.value && props.locales.includes(locale.value) ? locale.value : (props.locales[0] ?? '');
             const labelOf = (knob: Knob): string => (lang && knob.labels?.[lang]) || knob.label;
+            const knobRow = (knob: Knob): VNode => {
+                const value = tuning.values[knob.key] as number;
+                const changed = value !== tuning.defaults[knob.key];
+                return h('label', { class: 'tbp-knob', key: knob.key }, [
+                    h('span', { class: 'tbp-head' }, [
+                        h('span', labelOf(knob)),
+                        h('b', { class: ['tbp-value', { 'tbp-value--changed': changed }] }, formatKnobValue(value, knob.step, knob.unit)),
+                    ]),
+                    h('input', {
+                        class: 'tbp-range',
+                        type: 'range',
+                        min: knob.min,
+                        max: knob.max,
+                        step: knob.step,
+                        value,
+                        'aria-label': labelOf(knob),
+                        onInput: (event: Event) => tuning.set(knob.key, Number((event.target as HTMLInputElement).value)),
+                    }),
+                ]);
+            };
             const groups: VNode[] = tuning.groups.flatMap((group) => {
                 const titles = [group.title, ...Object.values(group.titles ?? {})];
-                const shown = group.knobs.filter((knob) => knobMatches(knob, titles, query.value));
+                // a knob is found by the subheading of its run too; a subheading is drawn over the first knob of its run that is shown
+                // ручку находит и подзаголовок её ряда; подзаголовок рисуется над первой показанной ручкой своего ряда
+                const runOf = group.knobs.map((_, i) => headingOf(group.knobs, i));
+                const headingTexts = (k: Knob | null): string[] => (k ? [k.heading!, ...Object.values(k.headings ?? {})] : []);
+                const shown = group.knobs.flatMap((knob, i) => (knobMatches(knob, [...titles, ...headingTexts(runOf[i] ?? null)], query.value) ? [{ knob, run: runOf[i] ?? null }] : []));
                 if (shown.length === 0) return [];
                 return [
                 h('section', { class: 'tbp-group', key: group.title }, [
                     h('div', { class: 'tbp-title' }, (lang && group.titles?.[lang]) || group.title),
-                    ...shown.map((knob) => {
-                        const value = tuning.values[knob.key] as number;
-                        const changed = value !== tuning.defaults[knob.key];
-                        return h('label', { class: 'tbp-knob', key: knob.key }, [
-                            h('span', { class: 'tbp-head' }, [
-                                h('span', labelOf(knob)),
-                                h('b', { class: ['tbp-value', { 'tbp-value--changed': changed }] }, formatKnobValue(value, knob.step, knob.unit)),
-                            ]),
-                            h('input', {
-                                class: 'tbp-range',
-                                type: 'range',
-                                min: knob.min,
-                                max: knob.max,
-                                step: knob.step,
-                                value,
-                                'aria-label': labelOf(knob),
-                                onInput: (event: Event) => tuning.set(knob.key, Number((event.target as HTMLInputElement).value)),
-                            }),
-                        ]);
+                    ...shown.flatMap(({ knob, run }, i) => {
+                        const head = run && (i === 0 || shown[i - 1]!.run !== run) ? [h('div', { class: 'tbp-subtitle', key: `heading:${run.key}` }, (lang && run.headings?.[lang]) || run.heading!)] : [];
+                        return [...head, knobRow(knob)];
                     }),
                 ]),
                 ];
