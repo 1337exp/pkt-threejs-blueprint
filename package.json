@@ -1,14 +1,17 @@
 {
   "name": "@1337exp/pkt-threejs-blueprint",
-  "version": "0.1.4",
-  "description": "The small shared layer our Three.js prototypes keep rewriting: game clock and tweens, springs, seeded random, live-tuning core. Import only what you need.",
+  "version": "0.1.5",
+  "description": "The small shared layer our Three.js prototypes keep rewriting: game clock and tweens, springs, seeded random, live-tuning core, 2D sprites, asset loading. Import only what you need.",
   "keywords": [
     "threejs",
     "three",
     "tween",
     "spring",
     "prng",
-    "typescript"
+    "typescript",
+    "sprite",
+    "2d",
+    "assets"
   ],
   "type": "module",
   "license": "MIT",
@@ -101,6 +104,30 @@
     "./watch-disposal": {
       "types": "./dist/three/watch-disposal.d.ts",
       "import": "./dist/three/watch-disposal.js"
+    },
+    "./fit": {
+      "types": "./dist/core/fit.d.ts",
+      "import": "./dist/core/fit.js"
+    },
+    "./alpha-mask": {
+      "types": "./dist/core/alpha-mask.d.ts",
+      "import": "./dist/core/alpha-mask.js"
+    },
+    "./sprite": {
+      "types": "./dist/three/sprite.d.ts",
+      "import": "./dist/three/sprite.js"
+    },
+    "./assets": {
+      "types": "./dist/assets/index.d.ts",
+      "import": "./dist/assets/index.js"
+    },
+    "./assets/texture": {
+      "types": "./dist/assets/texture.d.ts",
+      "import": "./dist/assets/texture.js"
+    },
+    "./assets/convert": {
+      "types": "./dist/assets/convert.d.ts",
+      "import": "./dist/assets/convert.js"
     },
     "./vue/tuning-panel": {
       "types": "./dist/components/vue/tuning-panel.d.ts",
