@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alphaMask, maskHit } from '../../src/core/alpha-mask';
+import { alphaMask, maskBounds, maskHit } from '../../src/core/alpha-mask';
 
 /** A picture with rows from the top: '#' solid, '.' empty. / Картинка строками сверху: '#' плотно, '.' пусто. */
 function picture(rows: string[]): { rgba: Uint8Array; width: number; height: number } {
@@ -52,5 +52,17 @@ describe('alphaMask', () => {
 
     it('refuses too few bytes', () => {
         expect(() => alphaMask(new Uint8Array(3), 1, 1)).toThrow(RangeError);
+    });
+});
+
+describe('maskBounds', () => {
+    it('the box of the solid cells, v from the bottom; null when nothing is solid', () => {
+        // solid: columns 1..2 of the top two rows (rows 2..3 from the bottom) / плотно: столбцы 1..2 двух верхних рядов
+        const p = picture(['.##.', '.#..', '....', '....']);
+        expect(maskBounds(alphaMask(p.rgba, 4, 4))).toEqual({ u0: 0.25, v0: 0.5, u1: 0.75, v1: 1 });
+        const empty = picture(['..', '..']);
+        expect(maskBounds(alphaMask(empty.rgba, 2, 2))).toBeNull();
+        const corner = picture(['..', '.#']);
+        expect(maskBounds(alphaMask(corner.rgba, 2, 2))).toEqual({ u0: 0.5, v0: 0, u1: 1, v1: 0.5 });
     });
 });

@@ -54,3 +54,35 @@ export function maskHit(mask: AlphaMask, u: number, v: number): boolean {
     const y = Math.min(mask.height - 1, Math.floor(v * mask.height));
     return mask.cells[y * mask.width + x] === 1;
 }
+
+/** The solid part of a mask as `u, v` from 0 to 1 (v from the bottom). / Плотная часть маски в `u, v` от 0 до 1 (v снизу). */
+export interface MaskBounds {
+    u0: number;
+    v0: number;
+    u1: number;
+    v1: number;
+}
+
+/**
+ * The box around the solid cells, or null when none is solid. A painting has empty margins: size a creature by its body, and stand it on its lowest
+ * solid row (`anchor: { x: (u0 + u1) / 2, y: v0 }`), not on the edge of the canvas.
+ * Рамка вокруг плотных клеток, или null, если плотных нет. У рисунка пустые поля: размер существа бери по телу, а ставь его на нижний плотный ряд
+ * (`anchor: { x: (u0 + u1) / 2, y: v0 }`), а не на край холста.
+ */
+export function maskBounds(mask: AlphaMask): MaskBounds | null {
+    let x0 = mask.width;
+    let y0 = mask.height;
+    let x1 = -1;
+    let y1 = -1;
+    for (let y = 0; y < mask.height; y++) {
+        for (let x = 0; x < mask.width; x++) {
+            if (mask.cells[y * mask.width + x] !== 1) continue;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (x1 < 0) return null;
+    return { u0: x0 / mask.width, v0: y0 / mask.height, u1: (x1 + 1) / mask.width, v1: (y1 + 1) / mask.height };
+}
