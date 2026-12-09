@@ -65,6 +65,8 @@ uniform vec3 flashColor;
 uniform float flash;
 uniform vec3 outlineColor;
 uniform vec2 outlineWidth;
+uniform float outlineOpacity;
+uniform float outlineSoftness;
 uniform float disk;
 uniform float diskSoftness;
 uniform float aspect;
@@ -83,18 +85,28 @@ void main() {
     float a = c.a;
     vec3 rgb = a > 0.0 ? c.rgb / a * tint : flashColor;
 
-    if (outlineWidth.x > 0.0) {
-        float o = 0.0;
+    if (outlineWidth.x > 0.0 && outlineOpacity > 0.0) {
+        // three rings of taps; softness fades the outer ones, so the edge thins out instead of ending in a hard line
+        // три кольца проб; мягкость гасит внешние, и край сходит на нет, а не обрывается жёсткой линией
+        float outer = 0.0;
         for (int i = 0; i < 16; i++) {
             float t = float(i) * 0.39269908;
-            o = max(o, tapA(vUv + vec2(cos(t), sin(t)) * outlineWidth));
+            outer = max(outer, tapA(vUv + vec2(cos(t), sin(t)) * outlineWidth));
         }
+        float mid = 0.0;
+        for (int i = 0; i < 12; i++) {
+            float t = float(i) * 0.52359878 + 0.26179939;
+            mid = max(mid, tapA(vUv + vec2(cos(t), sin(t)) * outlineWidth * 0.72));
+        }
+        float inner = 0.0;
         for (int i = 0; i < 8; i++) {
             float t = float(i) * 0.78539816 + 0.39269908;
-            o = max(o, tapA(vUv + vec2(cos(t), sin(t)) * outlineWidth * 0.5));
+            inner = max(inner, tapA(vUv + vec2(cos(t), sin(t)) * outlineWidth * 0.45));
         }
-        rgb = mix(outlineColor, rgb, a);
-        a = max(a, o);
+        float o = max(inner, max(mid * (1.0 - 0.55 * outlineSoftness), outer * (1.0 - outlineSoftness)));
+        float total = max(a, o * outlineOpacity);
+        rgb = mix(outlineColor, rgb, total > 0.0 ? a / total : 1.0);
+        a = total;
     }
 
     rgb = mix(rgb, flashColor, flash);
@@ -124,6 +136,10 @@ export interface SpriteLook {
     outlineColor?: ColorRepresentation;
     /** Outline width in pixels of the picture (0 is none). It must fit the sprite's `pad`. / Ширина обводки в пикселях картинки (0 без неё). Должна помещаться в `pad` спрайта. */
     outline?: number;
+    /** 0..1, how opaque the outline is (default 1): a dark outline at 0.4 grounds a figure without the cut-out paper look. / 0..1, насколько обводка непрозрачна (по умолчанию 1): тёмная обводка на 0.4 держит фигуру без вида вырезанной бумаги. */
+    outlineOpacity?: number;
+    /** 0..1, how softly the outline fades outwards (default 0: a hard edge). / 0..1, насколько мягко обводка сходит наружу (по умолчанию 0: жёсткий край). */
+    outlineSoftness?: number;
 }
 
 /**
@@ -145,6 +161,8 @@ export class SpriteMaterial extends ShaderMaterial {
                 flash: { value: 0 },
                 outlineColor: { value: new Color(look.outlineColor ?? 0xffffff) },
                 outlineWidth: { value: new Vector2() },
+                outlineOpacity: { value: look.outlineOpacity ?? 1 },
+                outlineSoftness: { value: look.outlineSoftness ?? 0 },
                 disk: { value: 0 },
                 diskSoftness: { value: 0.08 },
                 aspect: { value: 1 },
@@ -185,6 +203,18 @@ export class SpriteMaterial extends ShaderMaterial {
     }
     get outlineColor(): Color {
         return this.uniforms.outlineColor!.value as Color;
+    }
+    get outlineOpacity(): number {
+        return this.uniforms.outlineOpacity!.value as number;
+    }
+    set outlineOpacity(v: number) {
+        this.uniforms.outlineOpacity!.value = Math.min(1, Math.max(0, v));
+    }
+    get outlineSoftness(): number {
+        return this.uniforms.outlineSoftness!.value as number;
+    }
+    set outlineSoftness(v: number) {
+        this.uniforms.outlineSoftness!.value = Math.min(1, Math.max(0, v));
     }
 }
 

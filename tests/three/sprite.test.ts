@@ -51,6 +51,17 @@ describe('Sprite2D', () => {
         expect((s.material.uniforms.outlineWidth!.value as Vector2).x).toBeCloseTo(0.04, 6);
     });
 
+    it('the outline has an opacity and a softness, both 0..1 (defaults: opaque and hard, as before)', () => {
+        const plain = new Sprite2D(texture(100, 100), { outline: 4 });
+        expect([plain.material.outlineOpacity, plain.material.outlineSoftness]).toEqual([1, 0]);
+        const soft = new Sprite2D(texture(100, 100), { outline: 4, outlineOpacity: 0.4, outlineSoftness: 0.7 });
+        expect(soft.material.uniforms.outlineOpacity!.value).toBe(0.4);
+        expect(soft.material.uniforms.outlineSoftness!.value).toBe(0.7);
+        soft.material.outlineOpacity = 3;
+        soft.material.outlineSoftness = -1;
+        expect([soft.material.outlineOpacity, soft.material.outlineSoftness]).toEqual([1, 0]);
+    });
+
     it('uvOf follows position, scale and the pivot', () => {
         const s = new Sprite2D(texture(200, 100), { pixelsPerUnit: 100 });
         s.position.set(10, 5, 0);
